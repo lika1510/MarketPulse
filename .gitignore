@@ -5,3 +5,7 @@
 **/.env
 **/.env.*
 !**/.env.example
+
+# macOS files
+.DS_Store
+**/.DS_Store

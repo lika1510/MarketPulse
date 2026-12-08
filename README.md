@@ -25,7 +25,7 @@ The source requirements define these responsibilities. Exact record-level permis
 
 ### Authentication and user management
 
-Planned features include registration, login, logout, password hashing, JWT authentication, protected frontend routes and backend APIs, role-based authorization, user profile management, and password changes. Users must authenticate before protected pages; credentials must be validated on the backend, passwords must not be stored in plain text, and invalid-login errors should be communicated.
+Implemented authentication features include login, bcrypt password hashing, JWT authentication, protected APIs, and role-based authorization. Public self-registration is disabled. Only Admins can create user accounts through the protected `POST /api/auth/users` endpoint. The initial Admin is created through the one-time seed script. Logout, user profile management, password changes, and frontend authentication flows remain planned.
 
 ### Companies and accounts
 
@@ -98,7 +98,7 @@ Generate notifications when a high-intent company is identified, a new lead is a
 
 ## Planned application pages
 
-Source-required application pages are Login, Register, Dashboard, Companies, Company Details, Contacts, Leads, Campaigns, Campaign Details, Tasks, Notifications, User Management, and Profile. The demonstration ERP website is also planned as a separate visitor-facing experience. Navigation and access must follow role authorization.
+Planned application pages include Login, Dashboard, Companies, Company Details, Contacts, Leads, Campaigns, Campaign Details, Tasks, Notifications, User Management, and Profile. Public registration is not part of the approved design; user accounts are created by Admins through User Management. The demonstration ERP website is also planned as a separate visitor-facing experience. Navigation and access must follow role authorization.
 
 ## Approved technology architecture
 
@@ -129,11 +129,11 @@ Performance requirements include avoiding unnecessary API requests and React re-
 
 ## Planned testing requirements
 
-The source requires testing valid/invalid registration and login, unauthorized access and role permissions, company changes, contact and lead management, activity recording, intent calculation, campaign creation/filtering, dashboard analytics, task creation/completion, and notification generation. It recommends Postman for API testing and checking that the frontend handles failed API requests.
+The source requires testing account creation and login, unauthorized access and role permissions, company changes, contact and lead management, activity recording, intent calculation, campaign creation/filtering, dashboard analytics, task creation/completion, and notification generation. Under the approved authentication decision, account creation is Admin-only and public self-registration is disabled. It recommends Postman for API testing and checking that the frontend handles failed API requests.
 
 ## Implementation status and setup
 
-**Partially implemented.** The backend contains MongoDB connection and health handling, registration/login, JWT authentication, role authorization middleware, an initial Admin seed script, User and Company models, and tests. The current Company model does not set the newly approved initial Buying Intent Score of 0 and does not yet implement archive/restore operations. Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, Notifications, their business APIs, dashboard analytics, Socket.IO delivery, and the React frontend are not implemented. See the repository code and tests for current implementation details; the requirements above remain planned unless verified in code.
+**Partially implemented.** The backend currently includes MongoDB connection and health handling, login, Admin-only user creation, JWT authentication and verification, role authorization middleware, an initial Admin seed script, User and Company models, centralized error handling, and automated tests. Public self-registration is disabled. The Company model includes an initial Buying Intent Score of 0, score validation, company-size calculation, assignment validation, and archive-related model rules. Complete Company CRUD and archive/restore API workflows are not yet implemented. Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, Notifications, their business APIs, dashboard analytics, Socket.IO delivery, and the React frontend are not implemented. See the source code and tests for the current implementation.
 
 ## Unresolved design questions
 
