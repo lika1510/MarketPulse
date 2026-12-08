@@ -2,7 +2,7 @@
 
 MarketPulse is an educational B2B sales and marketing intelligence platform for a fictional company selling ERP software to jewellery manufacturers, wholesalers, and retailers. It brings together company accounts, contacts, leads, website activity, buying intent, marketing campaigns, tasks, notifications, and analytics.
 
-This document records requirements from `docs/reference/MarketPulse-Problem-Statement.docx` and approved project decisions. The repository currently has a partial backend foundation, authentication APIs, User and Company models, and focused tests. The remaining product modules and frontend are planned, not implemented.
+This document records requirements from `docs/reference/MarketPulse-Problem-Statement.docx` and approved project decisions. The repository currently has a partial backend foundation, authentication APIs, User and Company models, Company CRUD APIs, an audit logging foundation, and automated tests. The remaining product modules and frontend are planned, not implemented.
 
 ## Objectives
 
@@ -14,7 +14,7 @@ This document records requirements from `docs/reference/MarketPulse-Problem-Stat
 
 ## Roles and responsibilities
 
-The source requirements define these responsibilities. Exact record-level permission rules still need a detailed matrix.
+The source requirements define these responsibilities. Implemented Company API permissions are documented in the Companies section below. Other module-specific permissions will be implemented as those modules are developed.
 
 - **Admin:** complete application access; manage users, create/update/delete user accounts, assign roles, view all companies, leads, and campaigns, access application-wide analytics, and manage system settings.
 - **Sales Manager:** view company accounts, manage sales representatives, assign companies and leads to representatives, monitor lead conversion, track sales performance, and view sales analytics.
@@ -29,7 +29,21 @@ Implemented authentication features include login, bcrypt password hashing, JWT 
 
 ### Companies and accounts
 
-Planned operations: add, list, view details, update, archive, search, filter, sort, and paginate companies. Companies are archived rather than permanently deleted under the approved database decision. A newly added Company is stored in MongoDB and becomes available in the company listing. Search/filter options include name, industry, location, size, and account status; sorting includes Buying Intent Score and revenue. Listing and query behavior must use backend data.
+Implemented Company API operations:
+
+- `GET /api/companies` — list non-archived companies.
+- `GET /api/companies/:id` — retrieve a single non-archived company.
+- `POST /api/companies` — create a company.
+- `PATCH /api/companies/:id` — update an existing company.
+
+Current Company API permissions:
+
+- **Admin:** view all non-archived companies, create and update companies.
+- **Sales Manager:** view all non-archived companies, create and update companies.
+- **Marketing Manager:** view all non-archived companies.
+- **Sales Representative:** view only companies assigned to them.
+
+Company creation and updates include audit-event recording. Search, filtering, sorting, pagination, assignment workflows, and archive/restore API workflows remain planned.
 
 Source-defined Company attributes are:
 
@@ -37,9 +51,13 @@ Source-defined Company attributes are:
 - Company size values: **Small, Medium, Large**.
 - Account status values: **Prospect, Customer, Inactive**.
 
-These are source requirements for Company information. Approved implementation decisions include an optional `assignedSalesRepresentativeId` reference to a User, which may refer only to a Sales Representative, and a maximum 48-hour period for an unassigned Company. An overdue unassigned Company remains active and still requires assignment. The exact assignment workflow and other record-level permissions remain subject to the role permission matrix. Company annual revenue is distinct from Lead `estimatedValue`.
+Approved implementation decisions include an optional `assignedSalesRepresentativeId` reference to a User, which may refer only to a Sales Representative, and a maximum 48-hour period for an unassigned Company. An overdue unassigned Company remains active and still requires assignment.
 
 Company size is derived from employee count: **Small** for 1–50 employees, **Medium** for 51–500, and **Large** above 500. Archive requests and decisions are embedded in Company history. Admins may archive directly; Sales Managers may submit archive requests with a reason; Admins approve or reject requests; only Admins may restore archived Companies. Archiving preserves Contacts, Leads, Activities, CampaignAccounts, and historical relationships. Permanent deletion is prohibited.
+
+The Company model includes validation for required fields, employee count, company size, intent score, assigned Sales Representative, location, and archive-related metadata. Company records are archived rather than permanently deleted under the approved database decision.
+
+Company annual revenue is distinct from Lead `estimatedValue`.
 
 ### Contacts and leads
 
@@ -96,6 +114,23 @@ Every Task is assigned to exactly one User and references a Company, a Lead, or 
 
 Generate notifications when a high-intent company is identified, a new lead is assigned, a follow-up task is approaching its due date, a lead changes status, or a campaign reaches its target. Persist notification records in MongoDB and provide real-time delivery with Socket.IO so users can view notification history. An optional `readAt` timestamp tracks read state (`null` means unread); users can mark notifications as read. Recipient mapping remains on hold.
 
+## Audit logging
+
+An append-only audit logging foundation is implemented through the `AuditLogs` collection, `AuditLog` model, and audit service.
+
+The approved audit requirements include:
+
+- Record the actor, role, action, affected resource, outcome, and timestamp.
+- Capture relevant before/after snapshots and reasons where applicable.
+- Distinguish successful actions, failures, denied actions, and attempts.
+- Never intentionally store passwords, JWTs, or secrets in audit snapshots.
+- Prevent application-level modification and deletion of existing audit records.
+- Block business operations when the required initial audit write fails.
+
+Audit logging is currently integrated with Admin user creation and Company creation/update operations. Structured snapshots are sanitized before storage. Mongoose-level update and deletion operations on audit records are blocked.
+
+A dedicated audit-history retrieval API and complete audit coverage across future modules remain pending. Application-level restrictions do not protect against direct database or unrestricted server access. Database transactions and full atomicity between business changes and audit writes have not been established.
+
 ## Planned application pages
 
 Planned application pages include Login, Dashboard, Companies, Company Details, Contacts, Leads, Campaigns, Campaign Details, Tasks, Notifications, User Management, and Profile. Public registration is not part of the approved design; user accounts are created by Admins through User Management. The demonstration ERP website is also planned as a separate visitor-facing experience. Navigation and access must follow role authorization.
@@ -115,11 +150,15 @@ The source also names HTML5, CSS3, React Router, Axios or Fetch, and Recharts or
 
 ## Database collections
 
-The approved design contains exactly nine collections: **Users, Companies, Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, Notifications**. See [architecture.md](architecture.md) for relationship requirements and approved database rules.
+The approved design contains exactly nine core business collections: **Users, Companies, Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, and Notifications**.
+
+The implementation also introduces a technical **AuditLogs** collection for append-only audit history. This is an additional technical collection and is not one of the nine core business collections.
+
+See [architecture.md](architecture.md) for relationship requirements and approved database rules.
 
 ## API references
 
-The source’s endpoints are initial references, not finalized API contracts. See [architecture.md](architecture.md#initial-api-endpoint-references) for the list. Do not infer additional endpoints or payloads from this README.
+The source's endpoints are initial references, not finalized API contracts. Currently implemented authentication endpoints and Company API operations are documented in the relevant sections above. See [architecture.md](architecture.md#initial-api-endpoint-references) for the initial endpoint references. Do not assume planned endpoints are implemented.
 
 ## Frontend and non-functional requirements
 
@@ -131,15 +170,58 @@ Performance requirements include avoiding unnecessary API requests and React re-
 
 The source requires testing account creation and login, unauthorized access and role permissions, company changes, contact and lead management, activity recording, intent calculation, campaign creation/filtering, dashboard analytics, task creation/completion, and notification generation. Under the approved authentication decision, account creation is Admin-only and public self-registration is disabled. It recommends Postman for API testing and checking that the frontend handles failed API requests.
 
+The current backend automated test suite contains **54 passing tests**. Run the suite from the `backend` directory using:
+
+```bash
+npm test
+```
+
 ## Implementation status and setup
 
-**Partially implemented.** The backend currently includes MongoDB connection and health handling, login, Admin-only user creation, JWT authentication and verification, role authorization middleware, an initial Admin seed script, User and Company models, centralized error handling, and automated tests. Public self-registration is disabled. The Company model includes an initial Buying Intent Score of 0, score validation, company-size calculation, assignment validation, and archive-related model rules. Complete Company CRUD and archive/restore API workflows are not yet implemented. Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, Notifications, their business APIs, dashboard analytics, Socket.IO delivery, and the React frontend are not implemented. See the source code and tests for the current implementation.
+**Partially implemented.**
+
+The backend currently includes:
+
+- MongoDB connection and health handling.
+- Login, bcrypt password hashing, JWT authentication and verification.
+- Admin-only user creation; public self-registration is disabled.
+- Role authorization middleware.
+- Initial Admin seed script.
+- User and Company models.
+- Centralized error handling.
+- Automated tests.
+- Append-only audit logging foundation.
+- Company listing, company details, company creation, and company updating APIs.
+
+The Company API enforces role-based access restrictions. Admins and Sales Managers can create and update companies; Admins, Sales Managers, and Marketing Managers can view all non-archived companies; Sales Representatives can view only companies assigned to them.
+
+The Company model includes an initial Buying Intent Score of 0, score validation, company-size calculation, assignment validation, and archive-related model rules.
+
+The audit logging foundation records user-creation and Company API audit events. It supports sanitized structured snapshots and application-level restrictions against modifying or deleting existing audit records.
+
+The automated test suite currently has **54 passing tests**.
+
+The following features remain planned or incomplete:
+
+- Company assignment workflows and archive/restore API workflows.
+- Audit-history retrieval API and complete audit coverage across all modules.
+- Contacts and Leads.
+- Activities and website visitor tracking.
+- Buying Intent Score updates based on recorded activities.
+- Campaigns and CampaignAccounts.
+- Tasks and Notifications.
+- Dashboard analytics.
+- Socket.IO notification delivery.
+- React frontend and application pages.
+- Search, filtering, sorting, and pagination APIs.
+
+See the source code and tests for the current implementation.
 
 ## Unresolved design questions
 
 - How repeated visits are identified, including the qualifying repeat-visit definition/window.
-- Detailed role permission matrix and record-level rules beyond the responsibilities listed above.
-- Remaining detailed schemas, data types, validation, timestamps, and indexes for the nine collections.
+- Detailed permissions and record-level rules for modules not yet implemented.
+- Remaining detailed schemas, data types, validation, timestamps, and indexes for the nine core business collections.
 - Revenue currency, precision, and validation rules for Lead `estimatedValue` and Company `annualRevenue`.
 - Activity visitor/company association and event/session identifier mechanics.
 - Campaign enquiry definition and campaign-to-lead attribution for analytics.
