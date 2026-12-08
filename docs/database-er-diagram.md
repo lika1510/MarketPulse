@@ -23,18 +23,19 @@ flowchart LR
     CA -->|associates with| Co
     U -->|creates| Ca
     U -->|assigned to| T
-    T -.->|optional Company association; exact cardinality unresolved| Co
-    T -.->|optional Lead association; exact cardinality unresolved| L
+    T -->|optional companyId; at least one Task association required| Co
+    T -->|optional leadId; both allowed if Company matches Lead| L
     U -->|recipient| N
     A -.->|optional Company attribution; visitor identity/link unresolved| Co
-    U -.->|Company assignment required functionally; storage/cardinality unresolved| Co
+    U -->|optional Sales Representative assignment| Co
 ```
 
 ## Diagram notes
 
 - `CampaignAccounts` is the association collection between `Campaigns` and `Companies`. A unique compound constraint on `(campaignId, companyId)` is approved.
-- Company assignment to Sales Representatives is required by the project workflow, but its storage is explicitly unresolved. The dashed relationship is conceptual only; it does not authorize a Company assignment field or another storage mechanism.
+- Company assignment uses optional `Companies.assignedSalesRepresentativeId` referencing a User with the Sales Representative role. An unassigned Company has a 48-hour assignment deadline; overdue Companies remain active and require assignment.
+- Company archive requests and decisions are embedded in Company history. Admins can archive directly; Sales Managers can submit a reasoned request; Admins approve or reject; only Admins restore. Related records are preserved and permanent Company deletion is prohibited.
 - Lead assignment to a Sales Representative, Task assignment to a User, Campaign creator, and Notification recipient are functional relationships. Reference fields are proposed in the schema document and need review.
 - Activities may be associated with a Company or visitor identity. Visitor identity and attribution remain unresolved; the diagram does not add a visitor collection.
-- Tasks link to Companies or Leads per the source; whether both links can coexist is unresolved.
+- Each Task is assigned to one User and must link to a Company, a Lead, or both. If both links are present, the Lead must belong to that Company.
 - Campaign analytics are required by the source. Calculating them from related records is a proposed approach consistent with the approved decision to avoid duplicate counters; the specific derivations still require review. This diagram does not show campaign analytics counters or a second buying-intent score.

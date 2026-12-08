@@ -32,7 +32,7 @@ User profile fields beyond email/credential and role (for example, names, phone,
 
 ## 2. Companies
 
-Source: Module 2 lists company name, website, industry, location, employee count, annual revenue, company size, status, intent score, and creation time. The approved policy is archive rather than permanently delete. No representative-assignment field is approved.
+Source and approved decisions: Module 2 lists company name, website, industry, location, employee count, annual revenue, company size, status, intent score, and creation time. Companies may be assigned through optional `assignedSalesRepresentativeId` referencing a User with the Sales Representative role. Archive requests and decisions are embedded in Company history; companies are never permanently deleted.
 
 | Field | Suggested type | Requiredness | Reference / validation |
 | --- | --- | --- | --- |
@@ -40,17 +40,19 @@ Source: Module 2 lists company name, website, industry, location, employee count
 | `companyName` | `String` | Proposed required | Trim; reject empty string. Source-defined attribute; requiredness is a proposal. |
 | `website` | `String` | Source attribute; optionality unresolved | Proposed URL-format validation only when supplied. |
 | `industry` | `String` | Source attribute; optionality unresolved | Do not invent a closed industry enum. |
-| `location` | `String` | Source attribute; optionality unresolved | Source describes city or country; whether to split into subfields is unresolved. |
-| `employeeCount` | `Number` | Source attribute; optionality unresolved | Proposed non-negative integer validation. |
-| `annualRevenue` | `Number` | Source attribute; optionality unresolved | Source describes estimated annual revenue. Currency, precision, period, and validation remain unresolved. This is not a Lead `estimatedValue`. |
-| `companySize` | `String` enum | Source attribute; optionality unresolved | Values: `Small`, `Medium`, `Large`. |
+| `location` | `Object` | Source attribute; detailed requiredness unresolved | Separate city, state, and country values are represented in the current model; the source describes location as city or country. |
+| `employeeCount` | `Number` | Source attribute; required in current model | Positive integer; company-size thresholds are 1–50 Small, 51–500 Medium, above 500 Large. |
+| `annualRevenue` | `Number` | Source attribute; optional in current model | Source describes estimated annual revenue. Currency, precision, period, and validation remain unresolved. This is distinct from Lead `estimatedValue`. |
+| `companySize` | `String` enum | Derived in current model | Values: `Small`, `Medium`, `Large`; calculated from `employeeCount` using the approved thresholds above. |
 | `status` | `String` enum | Source attribute; optionality unresolved | Values: `Prospect`, `Customer`, `Inactive`. This business status is separate from archival. |
-| `intentScore` | `Number` | Source attribute; initialization unresolved | Single Buying Intent Score; proposed range 0–100. Normalization formula and initial value unresolved. Do not store a second Engagement Score. |
-| `archivedAt` | `Date` or `null` | Proposed optional | One suggested archive marker for implementing the approved archive-only policy. This field is not approved; the archive field/mechanism and filtering behavior require review and approval. Do not permanently delete archived companies. |
+| `intentScore` | `Number` | Approved default: 0 | Single Buying Intent Score; add qualifying activity points and cap at 100 using `min(previousScore + activityPoints, 100)`. Classifications: Low (0–39), Medium (40–69), High (70–100). Do not store a second Engagement Score. |
+| `assignedSalesRepresentativeId` | `ObjectId` | Optional; approved | Reference to `Users`; the referenced User must have the Sales Representative role. |
+| `assignmentDueAt` | `Date` | Conditional; approved behavior | For an unassigned Company, the deadline is 48 hours after creation. An overdue Company remains active and requires assignment. |
+| `archivedAt`, `archivedByUserId` | `Date`, `ObjectId` | Current-model representation | Archive state and direct Admin action. Archive requests and decisions are embedded in Company history (currently represented by `archiveRequests`). Exact filtering and operation contracts remain to be specified. Permanent deletion is prohibited. |
 | `createdAt` | `Date` | Source-required | Record creation date. |
 | `updatedAt` | `Date` | Database timestamp requirement | Proposed via Mongoose timestamps. |
 
-**Relationship restriction:** do not add `assignedSalesRep`, `assignedTo`, or another Company-to-Sales-Representative storage mechanism. The source requires company assignment operationally, but its storage is unresolved. The Company may have Contacts, Leads, and Activities through references on those related records.
+**Relationships:** Company-to-Sales-Representative assignment uses the approved optional `assignedSalesRepresentativeId` reference. Companies have Contacts, Leads, and Activities through the corresponding related records; their detailed stored references remain subject to the designs for those collections. Archive history remains embedded and adds no collection.
 
 **Indexes:** proposed indexes for `companyName` search, `industry`, `location`, `companySize`, `status`, `intentScore`, and `annualRevenue` sorting/filtering. Add an archive-state index only after query behavior is defined. These are recommendations derived from source search/filter/sort requirements, not a finalized index plan.
 
@@ -66,10 +68,10 @@ Source: Module 3 defines first name, last name, email, phone, designation, assoc
 | `email` | `String` | Source attribute; optionality unresolved | Proposed trim/lowercase and format validation; uniqueness is not specified. |
 | `phone` | `String` | Source attribute; optionality unresolved | Keep as string to preserve formatting; exact validation unresolved. |
 | `designation` | `String` | Source attribute; optionality unresolved | Job title. |
-| `companyId` | `ObjectId` | Source-defined relationship; proposed required | Reference to `Companies`; enforces one Company per Contact in this proposal. Confirm whether contacts may be linked to more than one Company before approval. |
+| `companyId` | `ObjectId` | Approved required | Reference to exactly one `Company`; each Contact belongs to one Company. |
 | `createdAt`, `updatedAt` | `Date` | Creation timestamp source-defined; timestamps required | `createdAt` source-defined; `updatedAt` proposed via timestamps. |
 
-The Company-to-Contacts one-to-many relationship is source-defined. The `companyId` storage reference and single-company-per-contact interpretation are proposed; the source does not explicitly state whether a Contact can belong to multiple Companies. Lead association is represented by `Leads.contactId` below.
+The Company-to-Contacts one-to-many relationship and one-Company-per-Contact cardinality are approved. Lead association is represented by `Leads.contactId` below.
 
 **Indexes:** proposed index on `companyId`; optional index on normalized `email` for contact search (not unique unless separately approved).
 
@@ -80,35 +82,38 @@ Source: Leads associate with a Company and Contact, are assigned to Sales Repres
 | Field | Suggested type | Requiredness | Reference / validation |
 | --- | --- | --- | --- |
 | `_id` | `ObjectId` | Required | MongoDB document identifier. |
-| `companyId` | `ObjectId` | Source-defined relationship; proposed required | Reference to `Companies`. |
-| `contactId` | `ObjectId` | Source-defined relationship; proposed required | Reference to `Contacts`. Whether a Lead can have multiple contacts is unresolved. |
-| `salesRepresentativeId` | `ObjectId` | Source requires assignment; storage is a proposal | Reference to `Users`; validate referenced User has the Sales Representative role at the service layer. Whether unassigned Leads are allowed and reassignment history are unresolved. This is not a Company assignment field. |
+| `companyId` | `ObjectId` | Approved required | Reference to exactly one `Company`. |
+| `contactId` | `ObjectId` | Approved required | Reference to exactly one `Contact`; validate that the Contact belongs to the same Company as the Lead. |
+| `salesRepresentativeId` | `ObjectId` | Approved required | Reference to exactly one `User` with the Sales Representative role. Who may assign or reassign Leads remains unresolved. |
+| `estimatedValue` | `Number` | Approved required field | Estimated value of the Lead opportunity. Currency, precision, and validation are unresolved. |
 | `status` | `String` enum | Source-required | `New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Converted`, `Lost`. |
 | `notes` | `String` | Source requires notes; representation optionality unresolved | A simple string is a minimal proposal; author/time/history structure is not specified. |
 | `createdAt`, `updatedAt` | `Date` | Required by timestamp convention | Proposed through Mongoose timestamps. |
 
-No `estimatedValue` field is included. Lead name/title, source, conversion timestamp, note history, and opportunity value are not specified and are not silently added. Representing follow-up scheduling through `Tasks` rather than a direct Lead follow-up date is a proposed technical approach that requires approval. Whether Leads also need a direct follow-up date remains unresolved.
+Lead name/title, source, conversion timestamp, and note history are not specified and are not silently added. Representing follow-up scheduling through `Tasks` rather than a direct Lead follow-up date is a proposed technical approach that requires approval. Whether Leads also need a direct follow-up date remains unresolved.
+
+Revenue Pipeline is calculated as the sum of `estimatedValue` for Leads in open statuses `New`, `Contacted`, `Qualified`, `Proposal`, and `Negotiation`. `Converted` and `Lost` Leads are excluded. No separate Opportunity collection is added.
 
 **Indexes:** proposed indexes on `companyId`, `contactId`, `salesRepresentativeId`, and `status`; consider compound indexes only after query patterns and role access rules are approved.
 
 ## 5. Activities
 
-Source: tracked activity data includes Company ID **or** associated visitor ID, event type, visited page, timestamp, session identifier, and optional event metadata. Activities appear on the related Company's timeline. The approved decision requires unique event identifiers to prevent duplicate processing.
+Source: tracked activity data includes Company ID **or** associated visitor ID, event type, visited page, timestamp, session identifier, and optional event metadata. Activities appear on the related Company's timeline. Every genuine event has a unique event ID; duplicate IDs must not be processed, while genuine repeated visits with different IDs are allowed.
 
 | Field | Suggested type | Requiredness | Reference / validation |
 | --- | --- | --- | --- |
 | `_id` | `ObjectId` | Required | MongoDB document identifier. |
 | `eventId` | `String` | Required by approved deduplication rule | Unique event/idempotency identifier; generation and issuer unresolved. Enforce a unique index. |
 | `companyId` | `ObjectId` | Conditional | Optional reference to `Companies`; source allows Company ID or visitor ID. |
-| `visitorId` | `String` | Conditional | Source allows an associated visitor ID. Identity/linking scheme unresolved; do not create a Visitors collection. |
+| `visitorId` | `String` | Conditional | Approved browser-based identifier reused across visits from the same browser. Persistence and visitor-to-Company linking remain unresolved; do not create a Visitors collection. |
 | `eventType` | `String` enum | Source-required | `Homepage Visit`, `Product Page Visit`, `Pricing Page Visit`, `Brochure Download`, `Contact Form Submission`, `Repeated Visit`. Score contribution naming for the repeat event is “Repeated Website Visits.” |
 | `visitedPage` | `String` | Source-defined; requiredness by event unresolved | Exact values/routes are not defined as a schema enum. |
 | `occurredAt` | `Date` | Source timestamp required | Suggested field name for the event timestamp; source does not prescribe naming. |
-| `sessionIdentifier` | `String` | Source-defined; requiredness unresolved | Session creation and lifetime are unresolved. |
+| `sessionIdentifier` | `String` | Source-defined; requiredness unresolved | Changes for each new session; exact creation/lifetime mechanics are unresolved. |
 | `metadata` | `Map<String, Mixed>` | Optional | Proposed representation for additional event metadata; shape is not specified. |
 | `createdAt`, `updatedAt` | `Date` | Required by timestamp convention | Proposed via Mongoose timestamps; `occurredAt` remains the activity time. |
 
-Add document validation requiring at least one of `companyId` or `visitorId`, but do not finalize visitor attribution rules without approval. Whether both can be present, how a visitor becomes linked to a Company, and the repeat-visit window are unresolved. No duplicate activity processing must occur for a repeated `eventId`.
+Do not use IP-based identification or commercial visitor-enrichment services. Visitor-to-Company linking and repeat-visit window remain unresolved. Prevent duplicate processing by unique `eventId`; do not deduplicate based only on visitor ID, event type, or page.
 
 **Indexes:** unique index on `eventId` (approved); proposed compound index on `{ companyId, occurredAt }` for company timelines; proposed `{ visitorId, sessionIdentifier, occurredAt }` index only if visitor/session lookup is needed and privacy/access requirements are settled.
 
@@ -123,7 +128,7 @@ Add document validation requiring at least one of `companyId` or `visitorId`, bu
 | Contact Form Submission | +30 |
 | Repeated Website Visits | +10 |
 
-The source specifies a maximum Buying Intent Score of 100 but does not specify an exact normalization formula. The normalization formula, initial score, repeat-visit identification/window, and recomputation approach remain unresolved. Do not add an Engagement Score or infer a scoring formula.
+Each Company starts with a Buying Intent Score of 0. Add qualifying activity contributions and cap the result at 100 using `min(previousScore + activityPoints, 100)`. The exact qualifying repeat-visit definition/window remains unresolved. Do not add an Engagement Score.
 
 ## 6. Campaigns
 
@@ -134,17 +139,17 @@ Source: campaign name, description, target industry, target location, minimum in
 | `_id` | `ObjectId` | Required | MongoDB document identifier. |
 | `campaignName` | `String` | Source attribute; proposed required | Trim and reject empty if requiredness is approved. |
 | `description` | `String` | Source attribute; optionality unresolved | Campaign objective. |
-| `targetIndustry` | `String` or `String[]` | Source attribute; optionality/cardinality unresolved | Source example has one industry; multi-industry support needs decision. |
-| `targetLocation` | `String` or `String[]` | Source attribute; optionality/cardinality unresolved | Source example targets India; representation unresolved. |
-| `minimumIntentScore` | `Number` | Source attribute; optionality unresolved | Proposed range 0–100; score normalization remains unresolved. |
-| `targetCompanySizes` | `String[]` enum | Source criterion; proposed field | Values `Small`, `Medium`, `Large`; source example selects Medium or Large. Field name/array shape needs approval. |
+| `targetIndustry` | `String` | Approved required | One industry per Campaign. |
+| `targetLocation` | `String` | Approved required | One location per Campaign. |
+| `minimumIntentScore` | `Number` | Approved required | Minimum Buying Intent Score criterion. |
+| `targetCompanySizes` | `String[]` enum | Approved optional | Values `Small`, `Medium`, `Large`; one or more sizes may be selected. Omitted or empty means no size restriction. |
 | `startDate` | `Date` | Source attribute; optionality unresolved | Proposed validation that end date is not earlier than start date when both exist. |
 | `endDate` | `Date` | Source attribute; optionality unresolved | See start date validation. |
 | `status` | `String` enum | Source-defined | `Draft`, `Active`, `Completed`. |
 | `createdByUserId` | `ObjectId` | Source-defined relationship; proposed required | Reference to `Users`; source says creator is the marketing manager. Validate role in service/authorization rules. |
 | `createdAt`, `updatedAt` | `Date` | Creation date source-defined; timestamps required | Proposed via Mongoose timestamps. |
 
-Target companies are represented by `CampaignAccounts` rather than duplicated company IDs or analytics counters on `Campaigns`. Source permits campaign deletion or archiving but does not choose a lifecycle policy; this proposal adds no archive field for Campaigns.
+Target companies are selected manually after criteria identify matching Companies. Store the fixed selection in `CampaignAccounts`; later Company changes do not silently add or remove membership. Archive Campaigns rather than permanently deleting them, exclude archived Campaigns from the default list, and preserve associations and analytics. The archive storage mechanism remains to be specified.
 
 **Indexes:** proposed indexes on `status`, `createdByUserId`, and dates. No unique campaign name constraint is specified.
 
@@ -169,20 +174,20 @@ Source: tasks are assigned to Users, associated with Companies or Leads, have du
 | --- | --- | --- | --- |
 | `_id` | `ObjectId` | Required | MongoDB document identifier. |
 | `title` | `String` | Proposed required only; not a source-defined or finalized requirement | Minimal task label; source does not specify a title field. Both the field and its requiredness need approval. |
-| `assignedToUserId` | `ObjectId` | Source-defined relationship; proposed required | Reference to `Users`. |
+| `assignedToUserId` | `ObjectId` | Approved required | Reference to exactly one `User`. |
 | `companyId` | `ObjectId` | Conditional | Optional reference to `Companies`. |
 | `leadId` | `ObjectId` | Conditional | Optional reference to `Leads`. |
 | `dueAt` | `Date` | Source requires due dates; proposed required | Due date/time and timezone semantics unresolved. |
-| `status` | `String` enum | Source-defined | `Pending`, `In Progress`, `Completed`, `Overdue`. Whether `Overdue` is persisted or derived from `dueAt` is unresolved. |
+| `status` | `String` enum | Approved | Persist `Pending`, `In Progress`, or `Completed`. Display `Overdue` when `dueAt` has passed and status is not `Completed`; do not persist `Overdue`. |
 | `createdAt`, `updatedAt` | `Date` | Required by timestamp convention | Proposed via Mongoose timestamps. |
 
-The source says Company **or** Lead. This proposal does not settle whether exactly one association is required or both may be set. Do not add a validator for exclusive-or until that cardinality decision is approved. Additional task details such as description, completion time, or creator are not source-defined and are omitted pending approval.
+Each Task must reference a Company, a Lead, or both; if both references are present, the Lead must belong to the referenced Company. Additional task details such as description, completion time, or creator are not source-defined and are omitted pending approval.
 
 **Indexes:** proposed `{ assignedToUserId: 1, status: 1, dueAt: 1 }` for task views, plus `companyId` and `leadId` lookup indexes.
 
 ## 9. Notifications
 
-Source: notifications belong to Users, are generated by specified events, use Socket.IO for real-time delivery, and are retained in MongoDB for history. Payload and read-state schema are unspecified.
+Source: notifications belong to Users, are generated by specified events, use Socket.IO for real-time delivery, and are retained in MongoDB for history. Recipient mapping remains on hold.
 
 | Field | Suggested type | Requiredness | Reference / validation |
 | --- | --- | --- | --- |
@@ -191,9 +196,9 @@ Source: notifications belong to Users, are generated by specified events, use So
 | `eventType` | `String` enum | Proposed required | Suggested values: `HighIntentCompanyIdentified`, `LeadAssigned`, `TaskDueSoon`, `LeadStatusChanged`, `CampaignTargetReached`. These names encode source triggers; naming is a proposal. |
 | `message` | `String` | Proposed required | Display content; format/content rules are not specified. |
 | `createdAt` | `Date` | Required by timestamp/history requirement | Creation time for notification history. |
-| `readAt` | `Date` or `null` | Proposed optional | Read-state support is not explicitly required; include only if approved. |
+| `readAt` | `Date` or `null` | Approved optional | `null` means unread; a timestamp means read. Users can mark notifications as read. |
 
-No delivery counters, duplicate analytics counters, or extra collection are proposed. How each trigger identifies recipients, persists before/after Socket.IO delivery, and handles retries is unresolved.
+No delivery counters, duplicate analytics counters, or extra collection are proposed. Notification recipient mapping is on hold. How notification records interact with Socket.IO delivery and how retries/order are handled remain unresolved.
 
 **Indexes:** proposed `{ userId: 1, createdAt: -1 }` for user history; optional `{ userId: 1, readAt: 1 }` only if read-state behavior is approved.
 
@@ -209,11 +214,10 @@ No delivery counters, duplicate analytics counters, or extra collection are prop
 
 ## Explicitly unresolved; do not encode by inference
 
-- Company-to-Sales-Representative assignment storage. No `assignedSalesRep`, `assignedTo`, or alternate Company assignment field is included.
-- Revenue pipeline formula or supporting opportunity data. Do not add `estimatedValue` to Leads or infer that Company `annualRevenue` is pipeline value.
-- Buying Intent normalization to 100, initial/default score, repeat-visit identification/window, and visitor identity linking.
+- Revenue and Company annual-revenue currency, precision, and validation rules.
+- Buying Intent repeat-visit identification/window and visitor identity linking.
 - Detailed record-level permissions.
-- Complete Lead fields, Contact multi-company cardinality, task association cardinality, campaign audience storage details, notification lifecycle, and precise requiredness where the source is silent.
+- Complete Lead fields, Campaign archive storage and analytics attribution details, notification recipient/delivery lifecycle, and precise requiredness where the source is silent.
 
 ## Approval needed before implementation
 

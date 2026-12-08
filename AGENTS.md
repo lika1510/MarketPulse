@@ -16,7 +16,11 @@ These instructions apply to work in this repository.
 - Do not change the approved database schema or architecture decisions without approval.
 - Preserve the nine approved collections: Users, Companies, Contacts, Leads, Activities, Campaigns, CampaignAccounts, Tasks, and Notifications.
 - Preserve approved database decisions: archive companies instead of permanently deleting them; use unique activity-event identifiers; enforce uniqueness on each `campaignId` + `companyId`; use only the defined Buying Intent Score; calculate campaign analytics from related records.
-- Do not add an Engagement Score, `estimatedValue` on Leads, or `assignedTo` on Companies without explicit approval.
+- Buying Intent starts at 0, adds qualifying activity points, and is capped at 100 using `min(previousScore + activityPoints, 100)`. Classifications are Low (0–39), Medium (40–69), and High (70–100). Do not add an Engagement Score.
+- Lead `estimatedValue` is approved. Revenue Pipeline is the sum for open Leads with statuses New, Contacted, Qualified, Proposal, and Negotiation; exclude Converted and Lost.
+- Company assignment is optional through `assignedSalesRepresentativeId`, referencing a User with the Sales Representative role. Do not add `assignedTo` to Companies.
+- Company archive requests and decisions are embedded in Company history. Admins can archive directly; Sales Managers can submit requests with a reason; Admins approve or reject; only Admins restore. Preserve related records and prohibit permanent Company deletion.
+- Unassigned Companies must be assigned within 48 hours. Overdue Companies remain active and require assignment.
 - Do not add unnecessary dependencies.
 
 ## Changes and verification
