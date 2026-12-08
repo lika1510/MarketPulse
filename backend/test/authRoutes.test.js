@@ -1,12 +1,15 @@
+
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const app = require('../src/app');
 const User = require('../src/models/User');
+const AuditLog = require('../src/models/AuditLog');
 
 const testSecret = 'marketpulse-route-test-secret-at-least-32-bytes';
 const previousSecret = process.env.JWT_SECRET;
+
 process.env.JWT_SECRET = testSecret;
 
 test.after(() => {
@@ -46,6 +49,21 @@ function mockAuthenticatedUser(context, role) {
   return user;
 }
 
+function mockAuditLog(context) {
+  const entries = [];
+
+  context.mock.method(AuditLog, 'create', async (entry) => {
+    entries.push(entry);
+
+    return {
+      _id: new mongoose.Types.ObjectId(),
+      ...entry,
+    };
+  });
+
+  return entries;
+}
+
 async function startServer() {
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -66,7 +84,7 @@ async function sendRequest(server, path, options = {}) {
 
 async function closeServer(server) {
   await new Promise((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
+    server.close((error) => (error ? reject(error) : resolve()));
   });
 }
 
@@ -91,12 +109,16 @@ test('unauthenticated user cannot create an account', async () => {
 
 test('Sales Manager cannot create an account', async (context) => {
   mockAuthenticatedUser(context, 'Sales Manager');
+  mockAuditLog(context);
+
   const server = await startServer();
 
   try {
     const response = await sendRequest(server, '/api/auth/users', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${createToken('Sales Manager')}` },
+      headers: {
+        Authorization: `Bearer ${createToken('Sales Manager')}`,
+      },
       body: JSON.stringify({
         email: 'newuser@example.com',
         password: 'StrongPassword123!',
@@ -112,6 +134,7 @@ test('Sales Manager cannot create an account', async (context) => {
 
 test('Admin can create a user with a hashed password', async (context) => {
   mockAuthenticatedUser(context, 'Admin');
+  const auditEntries = mockAuditLog(context);
 
   let savedUser;
 
@@ -132,7 +155,9 @@ test('Admin can create a user with a hashed password', async (context) => {
   try {
     const response = await sendRequest(server, '/api/auth/users', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${createToken('Admin')}` },
+      headers: {
+        Authorization: `Bearer ${createToken('Admin')}`,
+      },
       body: JSON.stringify({
         email: '  NewUser@Example.com ',
         password: 'StrongPassword123!',
@@ -149,10 +174,57 @@ test('Admin can create a user with a hashed password', async (context) => {
     assert.notEqual(savedUser.passwordHash, 'StrongPassword123!');
 
     const bcrypt = require('bcrypt');
+
     assert.equal(
-      await bcrypt.compare('StrongPassword123!', savedUser.passwordHash),
+      await bcrypt.compare(
+        'StrongPassword123!',
+        savedUser.passwordHash,
+      ),
       true,
     );
+
+    assert.equal(auditEntries.length, 2);
+    assert.equal(auditEntries[0].outcome, 'ATTEMPTED');
+    assert.equal(auditEntries[1].outcome, 'SUCCESS');
+    assert.equal(auditEntries[1].action, 'USER_CREATION');
+    assert.equal(auditEntries[1].after.email, 'newuser@example.com');
+    assert.equal(auditEntries[1].after.passwordHash, undefined);
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('Admin user creation is blocked when the initial audit write fails', async (context) => {
+  mockAuthenticatedUser(context, 'Admin');
+
+  context.mock.method(AuditLog, 'create', async () => {
+    throw new Error('Audit storage unavailable');
+  });
+
+  let userCreationCalled = false;
+
+  context.mock.method(User, 'create', async () => {
+    userCreationCalled = true;
+    throw new Error('User creation should not be reached');
+  });
+
+  const server = await startServer();
+
+  try {
+    const response = await sendRequest(server, '/api/auth/users', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${createToken('Admin')}`,
+      },
+      body: JSON.stringify({
+        email: 'newuser@example.com',
+        password: 'StrongPassword123!',
+        role: 'Sales Representative',
+      }),
+    });
+
+    assert.equal(response.status, 500);
+    assert.equal(userCreationCalled, false);
   } finally {
     await closeServer(server);
   }
@@ -160,12 +232,16 @@ test('Admin can create a user with a hashed password', async (context) => {
 
 test('Admin cannot create a user with an invalid role', async (context) => {
   mockAuthenticatedUser(context, 'Admin');
+  mockAuditLog(context);
+
   const server = await startServer();
 
   try {
     const response = await sendRequest(server, '/api/auth/users', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${createToken('Admin')}` },
+      headers: {
+        Authorization: `Bearer ${createToken('Admin')}`,
+      },
       body: JSON.stringify({
         email: 'newuser@example.com',
         password: 'StrongPassword123!',
@@ -181,6 +257,7 @@ test('Admin cannot create a user with an invalid role', async (context) => {
 
 test('duplicate email returns 409', async (context) => {
   mockAuthenticatedUser(context, 'Admin');
+  mockAuditLog(context);
 
   context.mock.method(User, 'create', async () => {
     const error = new Error('Duplicate email');
@@ -193,7 +270,9 @@ test('duplicate email returns 409', async (context) => {
   try {
     const response = await sendRequest(server, '/api/auth/users', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${createToken('Admin')}` },
+      headers: {
+        Authorization: `Bearer ${createToken('Admin')}`,
+      },
       body: JSON.stringify({
         email: 'existing@example.com',
         password: 'StrongPassword123!',

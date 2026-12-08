@@ -2,7 +2,9 @@ const bcrypt = require('bcrypt');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { recordAuditEvent } = require('../services/auditService');
 const authenticate = require('../middleware/authenticate');
+const auditUserCreation = require('../middleware/auditUserCreation');
 const authorizeRoles = require('../middleware/authorizeRoles');
 const {
   JWT_ALGORITHM,
@@ -96,64 +98,124 @@ router.post('/login', async (req, res, next) => {
 router.post(
   '/users',
   authenticate,
+  auditUserCreation,
   authorizeRoles('Admin'),
-  async (req, res, next) => {
-    if (!isJsonObject(req.body)) {
-      return res.status(400).json({
-        error: { message: 'A JSON object is required.' },
+
+async (req, res, next) => {
+  const auditContext = {
+    actor: {
+      userId: req.auth.userId,
+      role: req.auth.role,
+    },
+    action: 'USER_CREATION',
+    resourceType: 'USER',
+    request: {
+      requestId: req.id,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    },
+  };
+
+  async function recordOutcome(outcome, details = {}) {
+    return recordAuditEvent({
+      ...auditContext,
+      outcome,
+      ...details,
+    });
+  }
+
+  async function rejectRequest(status, message) {
+    try {
+      await recordOutcome('FAILURE', { reason: message });
+      return res.status(status).json({
+        error: { message },
       });
+    } catch (auditError) {
+      return next(auditError);
     }
+  }
 
-    const email = typeof req.body.email === 'string'
-      ? req.body.email.trim().toLowerCase()
-      : '';
-    const { password, role } = req.body;
+  if (!isJsonObject(req.body)) {
+    return rejectRequest(400, 'A JSON object is required.');
+  }
 
-    if (!email || !emailPattern.test(email)) {
-      return res.status(400).json({
-        error: { message: 'A valid email is required.' },
-      });
-    }
+  const email = typeof req.body.email === 'string'
+    ? req.body.email.trim().toLowerCase()
+    : '';
 
-    if (
-      typeof password !== 'string' ||
-      password.length === 0 ||
-      Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES
-    ) {
-      return res.status(400).json({
-        error: {
-          message: 'Password must contain between 1 and 72 UTF-8 bytes.',
-        },
-      });
-    }
+  const { password, role } = req.body;
 
-    if (!User.roles.includes(role)) {
-      return res.status(400).json({
-        error: { message: 'A valid user role is required.' },
-      });
+  if (!email || !emailPattern.test(email)) {
+    return rejectRequest(400, 'A valid email is required.');
+  }
+
+  if (
+    typeof password !== 'string' ||
+    password.length === 0 ||
+    Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES
+  ) {
+    return rejectRequest(
+      400,
+      'Password must contain between 1 and 72 UTF-8 bytes.',
+    );
+  }
+
+  if (!User.roles.includes(role)) {
+    return rejectRequest(400, 'A valid user role is required.');
+  }
+
+  let user;
+
+  try {
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+
+    user = await User.create({
+      email,
+      passwordHash,
+      role,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return rejectRequest(
+        409,
+        'An account with this email already exists.',
+      );
     }
 
     try {
-      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-      const user = await User.create({
-        email,
-        passwordHash,
-        role,
+      await recordOutcome('FAILURE', {
+        reason: 'User creation failed.',
       });
-
-      return res.status(201).json({
-        user: publicUser(user),
-      });
-    } catch (error) {
-      if (error.code === 11000) {
-        return res.status(409).json({
-          error: { message: 'An account with this email already exists.' },
-        });
-      }
-
-      return next(error);
+    } catch (auditError) {
+      return next(auditError);
     }
-  },
+
+    return next(error);
+  }
+
+  try {
+    await recordOutcome('SUCCESS', {
+      resourceId: user._id.toString(),
+      after: {
+        userId: user._id.toString(),
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (auditError) {
+    try {
+      await User.deleteOne({ _id: user._id });
+    } catch (rollbackError) {
+      auditError.rollbackError = rollbackError;
+    }
+
+    return next(auditError);
+  }
+
+  return res.status(201).json({
+    user: publicUser(user),
+  });
+},
 );
 
 module.exports = router;
