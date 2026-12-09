@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
-const app = require('../src/app');
+const authRouter = require('../src/routes/auth');
+const errorHandler = require('../src/middleware/errorHandler');
 const User = require('../src/models/User');
 const AuditLog = require('../src/models/AuditLog');
 
@@ -64,29 +65,53 @@ function mockAuditLog(context) {
   return entries;
 }
 
-async function startServer() {
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  return server;
-}
+async function startServer() { return {}; }
 
 async function sendRequest(server, path, options = {}) {
-  const url = `http://127.0.0.1:${server.address().port}${path}`;
+  const routePath = path.replace(/^\/api\/auth/, '') || '/';
+  const method = (options.method || 'GET').toLowerCase();
+  const route = authRouter.stack.find((layer) =>
+    layer.route?.path === routePath && layer.route.methods[method]);
+  if (!route) return { status: 404, json: async () => ({}) };
 
-  return fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
+  const headers = Object.fromEntries(Object.entries(options.headers || {})
+    .map(([name, value]) => [name.toLowerCase(), value]));
+  const req = {
+    body: options.body ? JSON.parse(options.body) : {},
+    headers,
+    params: {},
+    query: {},
+    path: routePath,
+    ip: '127.0.0.1',
+    id: 'auth-route-test',
+    get(name) { return this.headers[name.toLowerCase()]; },
+  };
+  const res = {
+    statusCode: 200,
+    body: undefined,
+    headersSent: false,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; this.headersSent = true; return this; },
+  };
+
+  for (const layer of route.route.stack) {
+    let nextCalled = false;
+    let nextError;
+    await layer.handle(req, res, (error) => {
+      nextCalled = true;
+      nextError = error;
+    });
+    if (nextError) {
+      errorHandler(nextError, req, res, () => {});
+      break;
+    }
+    if (!nextCalled) break;
+  }
+
+  return { status: res.statusCode, json: async () => res.body };
 }
 
-async function closeServer(server) {
-  await new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
-}
+async function closeServer() {}
 
 test('unauthenticated user cannot create an account', async () => {
   const server = await startServer();

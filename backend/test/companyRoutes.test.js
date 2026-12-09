@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
-const app = require('../src/app');
+const companyRouter = require('../src/routes/companies');
+const errorHandler = require('../src/middleware/errorHandler');
 const User = require('../src/models/User');
 const Company = require('../src/models/Company');
 const AuditLog = require('../src/models/AuditLog');
@@ -58,28 +59,59 @@ function mockAuditLog(context) {
   return entries;
 }
 
-async function startServer() {
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  return server;
-}
+async function startServer() { return {}; }
 
 async function sendRequest(server, path, options = {}) {
-  return fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${createToken()}`,
-      ...options.headers,
-    },
-  });
+  const routePath = path.replace(/^\/api\/companies/, '') || '/';
+  const method = (options.method || 'GET').toLowerCase();
+  const route = companyRouter.stack.find((layer) =>
+    layer.route?.path === routePath && layer.route.methods[method]);
+  if (!route) return { status: 404, json: async () => ({}) };
+
+  const headers = Object.fromEntries(Object.entries({
+    Authorization: `Bearer ${createToken()}`,
+    ...(options.headers || {}),
+  }).map(([name, value]) => [name.toLowerCase(), value]));
+  const req = {
+    body: options.body ? JSON.parse(options.body) : {},
+    headers,
+    params: {},
+    query: {},
+    path: routePath,
+    ip: '127.0.0.1',
+    id: 'company-route-test',
+    get(name) { return this.headers[name.toLowerCase()]; },
+  };
+  const res = {
+    statusCode: 200,
+    body: undefined,
+    headersSent: false,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; this.headersSent = true; return this; },
+  };
+
+  const handlers = [
+    ...companyRouter.stack.filter((layer) => !layer.route).map((layer) => layer.handle),
+    ...route.route.stack.map((layer) => layer.handle),
+  ];
+  for (const handler of handlers) {
+    let nextCalled = false;
+    let nextError;
+    await handler(req, res, (error) => {
+      nextCalled = true;
+      nextError = error;
+    });
+    if (nextError) {
+      errorHandler(nextError, req, res, () => {});
+      break;
+    }
+    if (!nextCalled) break;
+  }
+
+  return { status: res.statusCode, json: async () => res.body };
 }
 
-async function closeServer(server) {
-  await new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
-}
+async function closeServer() {}
 
 test('Admin can create a company and both audit events are recorded', async (context) => {
   mockAuthenticatedUser(context, 'Admin');

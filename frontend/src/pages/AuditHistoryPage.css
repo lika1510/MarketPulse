@@ -1,0 +1,33 @@
+.audit-main { width: 100%; min-width: 0; padding: 34px clamp(18px, 3vw, 48px) 48px; color: #1c2b20; }
+.audit-topbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 22px; }
+.audit-topbar h1 { margin: 7px 0 0; font-size: clamp(29px, 3.8vw, 38px); letter-spacing: -.035em; }
+.audit-topbar p { margin: 8px 0 0; color: #7b887e; font-size: 13px; }
+.audit-eyebrow { color: #68845c; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.audit-total { padding: 9px 12px; border-radius: 999px; background: #eaf5dd; color: #3c6136; font-size: 12px; font-weight: 700; }
+.audit-filters { display: grid; grid-template-columns: repeat(4, minmax(125px, 1fr)); gap: 12px; padding: 17px; margin-bottom: 17px; border: 1px solid #e8ece6; border-radius: 12px; background: #fff; }
+.audit-filters label { display: grid; gap: 6px; color: #53675a; font-size: 11px; font-weight: 700; }
+.audit-filters input,.audit-filters select { width: 100%; min-width: 0; height: 38px; border: 1px solid #dfe6dd; border-radius: 7px; padding: 0 9px; color: #263a2b; background: #fff; font-size: 11px; }
+.audit-search { grid-column: span 2; }
+.audit-filter-actions { display: flex; align-items: flex-end; gap: 8px; }
+.audit-primary-button,.audit-secondary-button { border: 1px solid #dce5da; border-radius: 7px; padding: 9px 12px; background: #fff; color: #405c45; font-size: 11px; font-weight: 700; cursor: pointer; }
+.audit-primary-button { border-color: #c9f77a; background: #c9f77a; color: #25432c; }
+.audit-primary-button:hover { background: #b9e866; }
+.audit-secondary-button:disabled { opacity: .45; cursor: not-allowed; }
+.audit-card { border: 1px solid #e8ece6; border-radius: 12px; background: #fff; overflow: hidden; }
+.audit-table-wrap { width: 100%; overflow-x: auto; }
+.audit-table { width: 100%; min-width: 1040px; border-collapse: collapse; text-align: left; }
+.audit-table th { padding: 12px; border-bottom: 1px solid #e9ede7; color: #7d897e; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
+.audit-table td { padding: 12px; border-bottom: 1px solid #edf0eb; color: #43564a; font-size: 11px; vertical-align: top; }
+.audit-table td:first-child { white-space: nowrap; color: #718075; }
+.audit-table td small { display: block; max-width: 180px; margin-top: 4px; color: #879187; overflow-wrap: anywhere; }
+.audit-action { color: #314b37; font-weight: 800; }
+.audit-outcome { display: inline-block; border-radius: 999px; padding: 5px 8px; font-size: 9px; font-weight: 800; }
+.outcome-success { background: #e9f5df; color: #365d2e; }.outcome-failure,.outcome-denied { background: #fff0ee; color: #9b3932; }.outcome-attempted { background: #fff2d7; color: #8d641c; }
+.audit-details { min-width: 190px; max-width: 260px; }.audit-details p { margin: 0 0 7px; color: #53675a; white-space: normal; }
+.audit-snapshot { margin-top: 5px; }.audit-snapshot summary { color: #396142; font-weight: 700; cursor: pointer; }.audit-snapshot pre { max-width: 360px; max-height: 240px; overflow: auto; padding: 9px; border-radius: 6px; background: #f6f8f4; color: #405447; font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.audit-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 16px; color: #778379; font-size: 11px; }.audit-pagination div { display: flex; gap: 8px; }
+.audit-state { min-height: 190px; display: grid; place-items: center; color: #7b877d; font-size: 13px; }
+.audit-alert { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 15px; margin-bottom: 15px; border-radius: 8px; background: #fff0ee; color: #9b3932; font-size: 12px; }
+.audit-alert button { border: 1px solid #ebd8d4; border-radius: 7px; padding: 7px 10px; background: #fff; color: inherit; font-size: 11px; font-weight: 700; }
+@media (max-width: 950px) { .audit-filters { grid-template-columns: repeat(2, minmax(130px, 1fr)); } }
+@media (max-width: 560px) { .audit-topbar { align-items: flex-start; flex-direction: column; }.audit-filters { grid-template-columns: 1fr; }.audit-search { grid-column: auto; }.audit-filter-actions { align-items: center; } }

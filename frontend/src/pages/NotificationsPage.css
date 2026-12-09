@@ -1,0 +1,23 @@
+.notifications-main { width: 100%; min-width: 0; padding: 36px clamp(20px, 3.5vw, 54px) 54px; color: #1c2b20; }
+.notifications-topbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 25px; }
+.notifications-topbar h1 { margin: 7px 0 0; letter-spacing: -.035em; font-size: clamp(30px, 4vw, 38px); }
+.notifications-topbar p { color: #7b887e; margin: 8px 0 0; font-size: 14px; }
+.notifications-eyebrow { color: #68845c; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.notifications-unread-count { border-radius: 999px; background: #eaf5dd; color: #3c6136; padding: 8px 12px; font-size: 12px; font-weight: 700; }
+.notifications-card { background: #fff; border: 1px solid #e8ece6; border-radius: 14px; box-shadow: 0 7px 22px #21332208; overflow: hidden; }
+.notifications-list { list-style: none; margin: 0; padding: 0; }
+.notification-item { display: flex; align-items: center; gap: 14px; padding: 17px 20px; border-bottom: 1px solid #edf0eb; }
+.notification-item:last-child { border-bottom: 0; }
+.notification-item.is-unread { background: #fbfdf8; }
+.notification-mark { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 50%; background: #e8f3d9; color: #426c32; font-weight: 800; }
+.notification-item.is-unread .notification-mark { color: #fff; background: #6d9846; }
+.notification-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.notification-copy strong { color: #314b37; font-size: 13px; }
+.notification-copy time { color: #879187; font-size: 11px; }
+.notification-item button,.notifications-alert button { border: 1px solid #dce5da; border-radius: 7px; padding: 8px 11px; color: #405c45; background: #fff; font-size: 11px; font-weight: 700; }
+.notification-item button:disabled { opacity: .55; }
+.notifications-state { min-height: 210px; display: grid; align-content: center; justify-items: center; gap: 8px; color: #7b877d; text-align: center; padding: 24px; font-size: 13px; }
+.notifications-state h2 { color: #2d4433; margin: 0; font-size: 18px; }
+.notifications-state p { margin: 0; }
+.notifications-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; margin-bottom: 16px; border-radius: 8px; background: #fff0ee; color: #9b3932; font-size: 12px; }
+@media (max-width: 560px) { .notifications-topbar { align-items: flex-start; flex-direction: column; } .notification-item { align-items: flex-start; flex-wrap: wrap; } .notification-item button { margin-left: 44px; } }

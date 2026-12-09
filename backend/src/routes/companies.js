@@ -59,6 +59,13 @@ function hasOnlyAllowedFields(body, allowedFields) {
   );
 }
 
+function companyForViewer(company, role) {
+  if (!['Sales Representative', 'Marketing Manager'].includes(role)) return company;
+  const record = typeof company.toObject === 'function' ? company.toObject() : { ...company };
+  delete record.archiveRequests;
+  return record;
+}
+
 function validationStatus(error) {
   if (
     error instanceof mongoose.Error.ValidationError ||
@@ -93,6 +100,40 @@ async function recordFailure(req, action, error, resourceId) {
 
 router.use(authenticate);
 
+// GET /api/companies/archive-requests/mine
+// Sales Managers can track their requests, including requests for archived Companies.
+router.get('/archive-requests/mine', async (req, res, next) => {
+  try {
+    if (req.auth.role !== 'Sales Manager') {
+      return res.status(403).json({ message: 'Access denied.' });
+    }
+
+    const companies = await Company.find({
+      'archiveRequests.requestedByUserId': req.auth.userId,
+    })
+      .select('companyName archiveRequests')
+      .lean();
+
+    const requests = companies.flatMap((company) =>
+      (company.archiveRequests || [])
+        .filter((request) => String(request.requestedByUserId) === req.auth.userId)
+        .map((request) => ({
+          companyId: company._id,
+          companyName: company.companyName,
+          requestId: request._id,
+          reason: request.reason,
+          status: request.status,
+          requestedAt: request.requestedAt,
+          decidedAt: request.decidedAt,
+        })),
+    );
+
+    return res.status(200).json({ requests });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // GET /api/companies
 router.get('/', async (req, res, next) => {
   try {
@@ -108,6 +149,31 @@ router.get('/', async (req, res, next) => {
 
     const companies = await Company.find(filter).sort({ createdAt: -1 });
 
+    return res.status(200).json({
+      companies: companies.map((company) => companyForViewer(company, req.auth.role)),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// GET /api/companies/archived
+// Archived records remain discoverable so Admins can restore them after reload.
+router.get('/archived', async (req, res, next) => {
+  const action = 'COMPANY_ARCHIVED_LIST_READ';
+  try {
+    if (req.auth.role !== 'Admin') {
+      await audit(req, action, 'DENIED', { reason: 'Only Admins may view archived Companies.' });
+      return res.status(403).json({ message: 'Access denied.' });
+    }
+
+    const companies = await Company.find({
+      archivedAt: { $exists: true, $ne: null },
+    }).sort({ archivedAt: -1 });
+
+    await audit(req, action, 'SUCCESS', {
+      reason: 'Admin viewed archived Companies.',
+    });
     return res.status(200).json({ companies });
   } catch (error) {
     return next(error);
@@ -125,23 +191,21 @@ router.get('/:id', async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid company ID.' });
     }
 
-    const company = await Company.findOne({
+    const companyFilter = {
       _id: req.params.id,
       archivedAt: null,
-    });
+    };
+    if (req.auth.role === 'Sales Representative') {
+      companyFilter.assignedSalesRepresentativeId = req.auth.userId;
+    }
+
+    const company = await Company.findOne(companyFilter);
 
     if (!company) {
       return res.status(404).json({ message: 'Company not found.' });
     }
 
-    if (
-      req.auth.role === 'Sales Representative' &&
-      String(company.assignedSalesRepresentativeId) !== req.auth.userId
-    ) {
-      return res.status(404).json({ message: 'Company not found.' });
-    }
-
-    return res.status(200).json({ company });
+    return res.status(200).json({ company: companyForViewer(company, req.auth.role) });
   } catch (error) {
     return next(error);
   }

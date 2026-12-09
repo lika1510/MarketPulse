@@ -18,6 +18,7 @@ const contactSchema = new mongoose.Schema(
       required: true,
       trim: true,
       lowercase: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address.'],
     },
     phone: {
       type: String,

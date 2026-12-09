@@ -2,14 +2,14 @@
 
 ## Status and source
 
-This document records requirements from `docs/reference/MarketPulse-Problem-Statement.docx`, approved project architecture/database decisions, and current implementation status. The repository has a partial backend foundation, authentication APIs, User and Company models, and focused tests. The remaining modules and frontend are planned, not implemented. Source sections are cited by their stable section/module labels.
+This document records requirements from `docs/reference/MarketPulse-Problem-Statement.docx`, approved architecture/database decisions, and current implementation status. The repository contains backend APIs and a React frontend for core CRM workflows, Campaigns, Admin User Management, Profile, the in-app Activity demo, dashboards, notifications, and audit history. Campaign attribution, Company assignment workflow, several notification recipient mappings, and other items listed as unresolved below remain incomplete. Source sections are cited by stable section/module labels.
 
 ## Approved high-level architecture
 
 ```text
 React.js browser application
         │ REST requests and responses
-        │ Socket.IO for planned real-time notifications
+        │ Socket.IO for authenticated real-time notifications
         ▼
 Node.js + Express.js API
         │ Mongoose data access
@@ -20,6 +20,10 @@ MongoDB
 The approved stack is React.js/JavaScript, Node.js/Express.js, MongoDB/Mongoose, JWT/bcrypt authentication, Socket.IO notifications, and REST APIs. The frontend presents role-appropriate workflows. The backend owns authentication/authorization enforcement, business logic, data access, and API responses. Dashboard data is fetched from the backend; MongoDB aggregation is used where appropriate.
 
 The source additionally names HTML5, CSS3, React Router, Axios or Fetch, and Recharts or Chart.js. Tailwind CSS or Bootstrap and MongoDB Atlas or local MongoDB are alternatives; none is selected by the approved architecture. Multer is suggested only where file uploads apply. Do not treat alternatives as decisions.
+
+## Current verification status
+
+The final verification run passed the backend test suite (133/133), frontend lint, and frontend production build. Vite reports that the generated JavaScript chunk exceeds 500 kB. Backend startup connected to MongoDB Atlas, and `GET /api/health` reported server `ok` and database `connected`; the live check required execution outside the restricted sandbox because its network policy blocked Atlas SRV DNS. These results do not represent manual end-to-end verification of every browser workflow. Automated route/model coverage commonly uses mocks, and live Resend email delivery remains unverified.
 
 ## Roles and authorization requirements
 
@@ -149,7 +153,11 @@ Notifications must be generated when:
 - A Lead changes status.
 - A Campaign reaches its target.
 
-Use Socket.IO for planned real-time delivery and retain notification records in MongoDB for users to view later. An optional `readAt` timestamp records read state (`null` means unread); users can mark notifications as read. Recipient mapping is on hold. Delivery guarantees, retries, and ordering remain unresolved.
+Notifications are persisted in MongoDB and delivered in real time over authenticated Socket.IO connections. `readAt: null` means unread; users can mark their own notifications as read. Supported notification types are high intent, new lead assigned, task due, lead status changed, and campaign target reached. Automatic event-to-recipient mapping remains unresolved: notification creation accepts an explicit User recipient, and business events do not infer one. Delivery guarantees, retries, and ordering remain unresolved.
+
+## Audit history
+
+The existing append-only AuditLog model and audit service support durable Admin audit history. The Admin-only history API supports search, filters, date ranges, and pagination; the frontend displays actor, action, affected record, timestamp, outcome, reason, and sanitized before/after values. Audit records have no application update or delete API, and model middleware blocks update and deletion operations. Admin user creation and Company, Contact, Lead, Task, and activity recording operations are audited; denied audit-history access and history viewing are also recorded. Snapshot sanitization removes password, token, and secret fields. Direct database access and audit-write atomicity remain outside these application-level controls.
 
 ## Pages, frontend, and non-functional requirements
 

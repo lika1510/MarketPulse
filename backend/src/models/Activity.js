@@ -34,6 +34,7 @@ const activitySchema = new mongoose.Schema(
         'PricingView',
         'BrochureDownload',
         'ContactFormSubmission',
+        'RepeatedVisit',
       ],
     },
     occurredAt: {

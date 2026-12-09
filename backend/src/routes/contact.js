@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Contact = require('../models/contacts');
 const Company = require('../models/Company');
+const Lead = require('../models/Lead');
 const authenticate = require('../middleware/authenticate');
 const { recordAuditEvent } = require('../services/auditService');
 
@@ -242,6 +243,18 @@ router.patch('/:id', async (req, res, next) => {
       return res.status(404).json({ message: 'Company not found.' });
     }
 
+    if (
+      req.body.companyId &&
+      String(req.body.companyId) !== String(contact.companyId) &&
+      await Lead.exists({ contactId: contact._id })
+    ) {
+      await audit(req, action, 'FAILURE', {
+        resourceId: contact._id,
+        reason: 'Contact is referenced by Leads and cannot be moved to another Company.',
+      });
+      return res.status(409).json({ message: 'This Contact is referenced by Leads and cannot be moved to another Company.' });
+    }
+
     const before = contact.toObject();
 
     for (const [field, value] of Object.entries(req.body)) {
@@ -280,6 +293,36 @@ router.patch('/:id', async (req, res, next) => {
       error instanceof mongoose.Error.ValidationError ||
       error instanceof mongoose.Error.CastError ? 400 : 500,
     ).json({ message: 'Unable to update contact.' });
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  const action = 'CONTACT_DELETION';
+  try {
+    await audit(req, action, 'ATTEMPTED', { resourceId: req.params.id });
+    if (!editableRoles.includes(req.auth.role)) {
+      await audit(req, action, 'DENIED');
+      return res.status(403).json({ message: 'Access denied.' });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      await audit(req, action, 'FAILURE', { reason: 'Invalid contact ID.' });
+      return res.status(400).json({ message: 'Invalid contact ID.' });
+    }
+    const contact = await Contact.findById(req.params.id);
+    if (!contact || !(await canAccessCompany(req, contact.companyId))) {
+      await audit(req, action, 'FAILURE', { reason: 'Contact not found or not accessible.' });
+      return res.status(404).json({ message: 'Contact not found.' });
+    }
+    if (await Lead.exists({ contactId: contact._id })) {
+      await audit(req, action, 'FAILURE', { resourceId: contact._id, reason: 'Contact is referenced by one or more Leads.' });
+      return res.status(409).json({ message: 'This Contact is referenced by Leads and cannot be deleted.' });
+    }
+    const before = contact.toObject();
+    await contact.deleteOne();
+    await audit(req, action, 'SUCCESS', { resourceId: contact._id, before });
+    return res.status(200).json({ message: 'Contact deleted.' });
+  } catch (error) {
+    return next(error);
   }
 });
 

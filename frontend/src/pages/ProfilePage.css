@@ -1,0 +1,15 @@
+.profile-main { flex: 1; min-width: 0; padding: 36px clamp(20px, 3.5vw, 54px) 54px; color: #1c2b20; }
+.profile-header { margin-bottom: 25px; }
+.profile-header h1 { margin: 7px 0 0; font-size: clamp(30px, 4vw, 38px); letter-spacing: -.035em; }
+.profile-header p { margin: 8px 0 0; color: #7b887e; font-size: 13px; }
+.profile-eyebrow { color: #68845c; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.profile-card { max-width: 680px; padding: 28px; border: 1px solid #e8ece6; border-radius: 14px; background: #fff; box-shadow: 0 7px 22px #21332208; }
+.profile-avatar { display: grid; width: 56px; height: 56px; place-items: center; border-radius: 50%; background: #315c3d; color: #d6fb94; font-size: 23px; font-weight: 800; }
+.profile-card dl { margin: 20px 0; border-top: 1px solid #e9ede7; }
+.profile-card dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 14px 4px; border-bottom: 1px solid #edf0eb; }
+.profile-card dt { color: #7d897e; font-size: 11px; }
+.profile-card dd { overflow-wrap: anywhere; margin: 0; color: #294632; font-size: 12px; font-weight: 700; }
+.profile-help { color: #718075; font-size: 12px; line-height: 1.6; }
+.profile-signout { border: 1px solid #dce5da; border-radius: 7px; padding: 10px 14px; background: #fff; color: #405c45; font-size: 11px; font-weight: 700; }
+@media (max-width: 760px) { .profile-main { padding: 22px 14px 35px; } .profile-card { padding: 20px; } }
+@media (max-width: 520px) { .profile-card dl > div { grid-template-columns: 1fr; gap: 6px; } }

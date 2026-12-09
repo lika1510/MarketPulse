@@ -7,6 +7,7 @@ const Contact = require('../models/contacts');
 const User = require('../models/User');
 const authenticate = require('../middleware/authenticate');
 const { recordAuditEvent } = require('../services/auditService');
+const { createNotificationForUser } = require('../services/notificationService');
 
 const router = express.Router();
 
@@ -55,6 +56,15 @@ async function audit(req, action, outcome, details = {}) {
     },
     ...details,
   });
+}
+
+async function notifyAssignedRepresentative(userId) {
+  try {
+    await createNotificationForUser({ userId, type: 'NEW_LEAD_ASSIGNED' });
+  } catch {
+    // Keep a saved Lead successful if optional real-time notification delivery fails.
+    console.error('Unable to persist a new-lead-assigned notification.');
+  }
 }
 
 function validBody(body) {
@@ -245,6 +255,7 @@ router.post('/', async (req, res, next) => {
 
     await lead.save();
     saved = true;
+    await notifyAssignedRepresentative(lead.assignedSalesRepresentativeId);
 
     await audit(req, action, 'SUCCESS', {
       resourceId: lead._id,
@@ -313,6 +324,19 @@ router.patch('/:id', async (req, res, next) => {
 
       return res.status(403).json({
         message: 'You cannot reassign a lead.',
+      });
+    }
+
+    if (
+      req.auth.role === 'Sales Representative' &&
+      (Object.hasOwn(req.body, 'companyId') || Object.hasOwn(req.body, 'contactId'))
+    ) {
+      await audit(req, action, 'DENIED', {
+        reason: 'Sales Representatives cannot change Lead account or Contact references.',
+      });
+
+      return res.status(403).json({
+        message: 'You cannot change a Lead company or contact.',
       });
     }
 
@@ -407,6 +431,10 @@ router.patch('/:id', async (req, res, next) => {
 
     await lead.save();
     saved = true;
+
+    if (String(before.assignedSalesRepresentativeId) !== String(lead.assignedSalesRepresentativeId)) {
+      await notifyAssignedRepresentative(lead.assignedSalesRepresentativeId);
+    }
 
     await audit(req, action, 'SUCCESS', {
       resourceId: lead._id,
